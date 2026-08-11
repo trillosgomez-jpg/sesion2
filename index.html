@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Entrenamiento Investigativo · PPI II</title>
+<script src="https://cdn.tailwindcss.com">
+// Guardado automático local
+const SAVE_PREFIX='ppi2_entrenamiento_';
+let saveTimer=null;
+
+function markSaving(){
+  const s=document.getElementById('saveStatus');
+  if(!s) return;
+  s.classList.add('saving');
+  s.innerHTML='<span class="save-dot"></span>Guardando...';
+}
+function markSaved(){
+  const s=document.getElementById('saveStatus');
+  if(!s) return;
+  s.classList.remove('saving');
+  s.innerHTML='<span class="save-dot"></span>Progreso guardado';
+}
+function saveField(el){
+  markSaving();
+  localStorage.setItem(SAVE_PREFIX+el.id, el.value);
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(markSaved,350);
+}
+function restoreFields(){
+  document.querySelectorAll('input[id], textarea[id], select[id]').forEach(el=>{
+    const saved=localStorage.getItem(SAVE_PREFIX+el.id);
+    if(saved!==null){
+      el.value=saved;
+      if(['idea','ctx','pop','var1','var2','verb'].includes(el.id)) buildQuestion();
+    }
+    el.addEventListener('input',()=>saveField(el));
+    el.addEventListener('change',()=>saveField(el));
+  });
+}
+function saveInteractiveState(key,value){
+  markSaving();
+  localStorage.setItem(SAVE_PREFIX+key,JSON.stringify(value));
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(markSaved,350);
+}
+function loadInteractiveState(){
+  const selectedCriteria=JSON.parse(localStorage.getItem(SAVE_PREFIX+'criteria')||'[]');
+  document.querySelectorAll('.criterion').forEach((el,i)=>{
+    el.classList.toggle('checked',selectedCriteria.includes(i));
+  });
+  const currentSaved=parseInt(localStorage.getItem(SAVE_PREFIX+'currentPage')||'0',10);
+  if(Number.isFinite(currentSaved) && currentSaved>=0 && currentSaved<pages.length){
+    go(currentSaved,false);
+  }
+}
+const originalGo=go;
+go=function(i,save=true){
+  originalGo(i);
+  if(save) localStorage.setItem(SAVE_PREFIX+'currentPage',String(i));
+};
+
+// Persist classification choices
+const originalClassify=classify;
+classify=function(btn,choice,correct){
+  originalClassify(btn,choice,correct);
+  const card=[...document.querySelectorAll('.page:nth-of-type(1) .card')].indexOf(btn.closest('.card'));
+  if(card>=0) saveInteractiveState('classification_'+card,{choice,correct});
+};
+
+// Persist criteria checklist
+document.querySelectorAll('.criterion').forEach((el,i)=>{
+  const old=el.onclick;
+  el.onclick=()=>{
+    el.classList.toggle('checked');
+    const selected=[...document.querySelectorAll('.criterion')].map((x,idx)=>x.classList.contains('checked')?idx:null).filter(x=>x!==null);
+    saveInteractiveState('criteria',selected);
+  };
+});
+
+function restoreClassification(){
+  const cards=document.querySelectorAll('.page')[0].querySelectorAll('.card');
+  cards.forEach((card,i)=>{
+    const data=localStorage.getItem(SAVE_PREFIX+'classification_'+i);
+    if(!data) return;
+    try{
+      const obj=JSON.parse(data);
+      card.querySelectorAll('.option').forEach(btn=>{
+        const isPractical=btn.textContent.includes('práctico');
+        const choice=isPractical?'practico':'conocimiento';
+        if(choice===obj.choice){
+          btn.classList.add(obj.choice===obj.correct?'good':'bad');
+        }
+      });
+    }catch(e){}
+  });
+}
+
+restoreFields();
+restoreClassification();
+loadInteractiveState();
+markSaved();
+
+</script>
+<style>
+  :root{
+    --bg:#07111f;--panel:#0b1728;--panel2:#101f34;--line:#22314a;
+    --cyan:#22d3ee;--violet:#8b5cf6;--lime:#84cc16;--orange:#fb923c;--text:#e5eefb
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:
+    radial-gradient(circle at 10% 0%,rgba(34,211,238,.10),transparent 22%),
+    radial-gradient(circle at 90% 10%,rgba(139,92,246,.12),transparent 26%),
+    var(--bg);color:var(--text);font-family:Inter,Segoe UI,Arial,sans-serif}
+  .glass{background:rgba(11,23,40,.94);border:1px solid rgba(148,163,184,.14);box-shadow:0 18px 45px rgba(0,0,0,.22)}
+  .page{display:none}.page.active{display:block;animation:fade .22s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .navbtn{width:100%;text-align:left;padding:12px 14px;border-radius:14px;background:#0f1c30;border:1px solid #1e2d44;color:#d7e3f4;font-weight:700;transition:.18s}
+  .navbtn:hover{border-color:#3b82f6;transform:translateX(2px)}
+  .navbtn.active{background:linear-gradient(135deg,#0e7490,#6d28d9);border-color:transparent;color:white}
+  .card{background:#0c192b;border:1px solid #23344e;border-radius:18px;padding:16px}
+  .option{display:block;width:100%;text-align:left;padding:12px 14px;border-radius:14px;background:#0a1424;border:1px solid #2a3a52;margin-top:10px;cursor:pointer;transition:.18s}
+  .option:hover{border-color:#22d3ee;background:#0d2034}
+  .option.good{border-color:#84cc16;background:rgba(132,204,22,.08)}
+  .option.bad{border-color:#fb923c;background:rgba(251,146,60,.08)}
+  input,textarea,select{width:100%;background:#07111f;border:1px solid #334155;color:#e5eefb;border-radius:12px;padding:11px 12px;outline:none}
+  input:focus,textarea:focus,select:focus{border-color:#22d3ee}
+  textarea{min-height:100px;resize:vertical}
+  .btn{border:0;border-radius:12px;padding:10px 16px;font-weight:800;cursor:pointer}
+  .btn-primary{background:#22d3ee;color:#06131f}.btn-secondary{background:#8b5cf6;color:white}.btn-dark{background:#14243a;color:#d8e4f3;border:1px solid #2b3b54}
+  .tag{display:inline-block;border-radius:999px;padding:6px 10px;font-size:.75rem;font-weight:900;letter-spacing:.08em;text-transform:uppercase;background:#0d2636;color:#67e8f9}
+  .feedback{display:none;margin-top:12px;border-radius:14px;padding:12px 14px;background:#0d1a2c;border-left:5px solid #22d3ee}
+  .feedback.show{display:block}
+  .token{display:block;padding:10px 12px;border-radius:12px;background:#081525;border:1px solid #314056;margin:8px 0;cursor:grab;font-weight:700}
+  .dropzone{min-height:175px;border:2px dashed #334155;border-radius:16px;padding:12px;background:#0a1627}
+  .dropzone h3{margin:0 0 10px;color:#67e8f9}
+  .sq-btn{width:100%;text-align:left;padding:12px;border-radius:12px;background:#0b1728;border:1px solid #2b3b54;color:#e5eefb;font-weight:800;margin-top:8px}
+  .sq-content{display:none;padding:12px;color:#cbd5e1}.sq-content.show{display:block}
+  .criterion.checked{border-color:#84cc16;background:rgba(132,204,22,.08)}
+  .progressbar{height:8px;background:#1e293b;border-radius:999px;overflow:hidden}.progressbar span{display:block;height:100%;background:linear-gradient(90deg,#22d3ee,#8b5cf6);transition:.2s}
+  .mini{font-size:.86rem;color:#94a3b8}
+  .save-status{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border-radius:999px;background:#0d1f2f;border:1px solid #24435c;color:#86efac;font-size:.78rem;font-weight:800}
+  .save-dot{width:8px;height:8px;border-radius:50%;background:#84cc16;box-shadow:0 0 10px rgba(132,204,22,.65)}
+  .save-status.saving{color:#fde68a}.save-status.saving .save-dot{background:#facc15;box-shadow:0 0 10px rgba(250,204,21,.55)}
+</style>
+</head>
+
+<body>
+<header class="glass sticky top-0 z-50">
+  <div class="max-w-[1450px] mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <div class="text-xs font-black tracking-[.18em] uppercase text-cyan-300">Práctica Pedagógica Investigativa II</div>
+      <h1 class="text-2xl md:text-3xl font-black">Entrenamiento Investigativo</h1>
+      <p class="text-slate-400 text-sm">De la situación educativa a una pregunta investigable</p>
+    </div>
+    <div class="min-w-[250px]">
+      <div class="flex justify-between text-xs text-slate-400 mb-2"><span id="pageLabel">Actividad 1 de 8</span><span id="pct">12%</span></div>
+      <div class="progressbar"><span id="bar" style="width:12%"></span></div>
+      <div class="mt-2 flex justify-end">
+        <span id="saveStatus" class="save-status"><span class="save-dot"></span>Progreso guardado</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="max-w-[1450px] mx-auto p-4 grid lg:grid-cols-[270px_1fr] gap-4">
+  <aside class="glass rounded-2xl p-3 h-max lg:sticky lg:top-24">
+    <div class="text-sm font-black text-cyan-300 mb-3">RECORRIDO</div>
+    <div class="space-y-2">
+      <button class="navbtn active" data-page="0">01 · Detectar</button>
+      <button class="navbtn" data-page="1">02 · Delimitar</button>
+      <button class="navbtn" data-page="2">03 · Decidir enfoque</button>
+      <button class="navbtn" data-page="3">04 · Buscar</button>
+      <button class="navbtn" data-page="4">05 · Leer críticamente</button>
+      <button class="navbtn" data-page="5">06 · Encontrar el GAP</button>
+      <button class="navbtn" data-page="6">07 · Validar</button>
+      <button class="navbtn" data-page="7">08 · Reportar</button>
+    </div>
+  </aside>
+
+  <main>
+
+    <!-- 1 -->
+    <section class="page active glass rounded-3xl p-5 md:p-7">
+      <span class="tag">Actividad 1</span>
+      <h2 class="text-3xl font-black mt-3">¿Qué está pasando y qué falta conocer?</h2>
+      <p class="text-slate-400 mt-2">Clasifica cada situación.</p>
+
+      <div class="grid xl:grid-cols-2 gap-4 mt-6">
+        <div class="card">
+          <div class="font-bold">A. En grado noveno los estudiantes participan poco durante las clases de Tecnología.</div>
+          <button class="option" onclick="classify(this,'practico','practico')">Problema práctico</button>
+          <button class="option" onclick="classify(this,'conocimiento','practico')">Problema de conocimiento</button>
+        </div>
+        <div class="card">
+          <div class="font-bold">B. No sabemos qué factores se relacionan con la baja participación de esos estudiantes.</div>
+          <button class="option" onclick="classify(this,'practico','conocimiento')">Problema práctico</button>
+          <button class="option" onclick="classify(this,'conocimiento','conocimiento')">Problema de conocimiento</button>
+        </div>
+        <div class="card">
+          <div class="font-bold">C. Muchos estudiantes usan IA para entregar actividades sin explicar cómo llegaron a sus respuestas.</div>
+          <button class="option" onclick="classify(this,'practico','practico')">Problema práctico</button>
+          <button class="option" onclick="classify(this,'conocimiento','practico')">Problema de conocimiento</button>
+        </div>
+        <div class="card">
+          <div class="font-bold">D. Desconocemos cómo el uso de IA está influyendo en la capacidad de argumentación de los estudiantes.</div>
+          <button class="option" onclick="classify(this,'practico','conocimiento')">Problema práctico</button>
+          <button class="option" onclick="classify(this,'conocimiento','conocimiento')">Problema de conocimiento</button>
+        </div>
+      </div>
+
+      <div class="mt-6 card">
+        <label class="font-black text-cyan-300">Ahora crea tu propio par</label>
+        <textarea id="resp1" placeholder="Escribe primero una situación práctica y luego conviértela en algo que necesites conocer o comprender."></textarea>
+      </div>
+
+      <div class="flex justify-end mt-5"><button class="btn btn-primary" onclick="go(1)">Siguiente →</button></div>
+    </section>
+
+    <!-- 2 -->
+    <section class="page glass rounded-3xl p-5 md:p-7">
+      <span class="tag">Actividad 2</span>
+      <h2 class="text-3xl font-black mt-3">Delimita con el embudo</h2>
+      <p class="text-slate-400 mt-2">Construye una pregunta a partir de tu idea.</p>
+
+      <div class="grid xl:grid-cols-[1fr_.85fr] gap-4 mt-6">
+        <div class="card">
+          <label class="font-bold">Idea inicial</label>
+          <input id="idea" placeholder="Ej.: uso de IA en el aula" oninput="buildQuestion()">
+
+          <div class="grid md:grid-cols-2 gap-3 mt-4">
+            <div><label class="mini">Contexto</label><input id="ctx" placeholder="¿Dónde ocurre?" oninput="buildQuestion()"></div>
+            <div><label class="mini">Población</label><input id="pop" placeholder="¿Con quiénes?" oninput="buildQuestion()"></div>
+            <div><label class="mini">Variable/categoría 1</label><input id="var1" placeholder="Ej.: uso de IA" oninput="buildQuestion()"></div>
+            <div><label class="mini">Variable/categoría 2</label><input id="var2" placeholder="Ej.: argumentación" oninput="buildQuestion()"></div>
+          </div>
+          <div class="mt-4"><label class="mini">¿Qué quieres conocer?</label><select id="verb" onchange="buildQuestion()">
+            <option value="cómo se relaciona">Cómo se relaciona</option>
+            <option value="cómo influye">Cómo influye</option>
+            <option value="cómo se manifiesta">Cómo se manifiesta</option>
+            <option value="qué características presenta">Qué características presenta</option>
+          </select></div>
+        </div>
+
+        <div class="card">
+          <div class="text-xs text-violet-300 font-black uppercase tracking-wider">Pregunta en construcción</div>
+          <div id="question" class="mt-3 text-xl font-bold leading-8 text-white">Completa los campos.</div>
+          <textarea id="resp2" class="mt-5" placeholder="Reescribe la pregunta con tus propias palabras hasta que quede clara y delimitada."></textarea>
+        </div>
+      </div>
+
+      <div class="flex justify-between mt-5"><button class="btn btn-dark" onclick="go(0)">← Atrás</button><button class="btn btn-primary" onclick="go(2)">Siguiente →</button></div>
+    </section>
+
+    <!-- 3 -->
+    <section class="page glass rounded-3xl p-5 md:p-7">
+      <span class="tag">Actividad 3</span>
+      <h2 class="text-3xl font-black mt-3">Elige una ruta metodológica</h2>
+
+      <div class="card mt-6">
+        <div class="text-orange-300 font-black text-sm uppercase">Caso</div>
+        <p class="mt-2">Una institución quiere estudiar el uso de herramientas de IA por estudiantes de secundaria durante actividades de Tecnología.</p>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-4 mt-4">
+        <button class="card text-left hover:border-cyan-400" onclick="route('cuanti')">
+          <div class="text-4xl">📊</div><div class="font-black text-xl mt-2">Quiero medir</div><p class="text-slate-400 mt-2">Frecuencia de uso, relación con resultados, patrones y diferencias.</p>
+        </button>
+        <button class="card text-left hover:border-violet-400" onclick="route('cuali')">
+          <div class="text-4xl">🧭</div><div class="font-black text-xl mt-2">Quiero comprender</div><p class="text-slate-400 mt-2">Experiencias, decisiones, significados y formas de uso.</p>
+        </button>
+      </div>
+
+      <div id="routeResult" class="feedback"></div>
+
+      <div class="card mt-5">
+        <label class="font-black text-cyan-300">Tu decisión</label>
+        <textarea id="resp3" placeholder="¿Qué enfoque elegirías para tu pregunta y qué método e instrumento usarías? Justifica."></textarea>
+      </div>
+
+      <div class="flex justify-between mt-5"><button class="btn btn-dark" onclick="go(1)">← Atrás</button><button class="btn btn-primary" onclick="go(3)">Siguiente →</button></div>
+    </section>
+
+    <!-- 4 -->
+    <section class="page glass rounded-3xl p-5 md:p-7">
+      <span class="tag">Actividad 4</span>
+      <h2 class="text-3xl font-black mt-3">Construye una búsqueda</h2>
+
+      <div class="grid xl:grid-cols-[1fr_.9fr] gap-4 mt-6">
+        <div class="card font-mono">
+          <input id="b1" value="inteligencia artificial">
+          <select id="op1" class="mt-2"><option>AND</option><option>OR</option><option>NOT</option></select>
+          <input id="b2" value="educación" class="mt-2">
+          <select id="op2" class="mt-2"><option>AND</option><option>OR</option><option>NOT</option></select>
+          <input id="b3" value="secundaria" class="mt-2">
+          <button class="btn btn-primary mt-3" onclick="makeQuery()">Construir búsqueda</button>
+          <div id="queryOut" class="mt-4 rounded-xl bg-black/40 border border-slate-700 p-4 text-cyan-300">...</div>
+        </div>
+
+        <div class="card">
+          <div class="space-y-3">
+            <div><b class="text-cyan-300">AND</b><p class="mini">Exige que aparezcan ambos conceptos.</p></div>
+            <div><b class="text-violet-300">OR</b><p class="mini">Amplía la búsqueda con alternativas o sinónimos.</p></div>
+            <div><b class="text-orange-300">NOT</b><p class="mini">Excluye un término.</p></div>
+          </div>
+          <textarea id="resp4" class="mt-5" placeholder="Construye otra ecuación de búsqueda relacionada con tu tema e indica qué esperas encontrar."></textarea>
+        </div>
+      </div>
+
+      <div class="flex justify-between mt-5"><button class="btn btn-dark" onclick="go(2)">← Atrás</button><button class="btn btn-primary" onclick="go(4)">Siguiente →</button></div>
+    </section>
+
+    <!-- 5 -->
+    <section class="page glass rounded-3xl p-5 md:p-7">
+      <span class="tag">Actividad 5</span>
+      <h2 class="text-3xl font-black mt-3">Lee una fuente con SQ3R</h2>
+      <p class="text-slate-400 mt-2">Abre cada paso y úsalo para analizar una lectura científica.</p>
+
+      <div id="sq3r" class="mt-5"></div>
+
+      <div class="card mt-5">
+        <label class="font-black text-cyan-300">Registro</label>
+        <textarea id="resp5" placeholder="Escribe: ¿qué investigaron?, ¿con quién?, ¿cómo?, ¿qué encontraron? y ¿qué aporta a tu tema?"></textarea>
+      </div>
+
+      <div class="flex justify-between mt-5"><button class="btn btn-dark" onclick="go(3)">← Atrás</button><button class="btn btn-primary" onclick="go(5)">Siguiente →</button></div>
+    </section>
+
+    <!-- 6 -->
+    <section class="page glass rounded-3xl p-5 md:p-7">
+      <span class="tag">Actividad 6</span>
+      <h2 class="text-3xl font-black mt-3">Encuentra el vacío</h2>
+
+      <div class="card mt-6">
+        <p class="leading-8">
+          Diversos estudios muestran que las herramientas de inteligencia artificial pueden apoyar la generación de ideas y la retroalimentación en contextos educativos.
+          <button class="underline decoration-dotted text-cyan-300" onclick="gap(this,false)">Sin embargo, gran parte de la evidencia disponible se concentra en educación superior.</button>
+          <button class="underline decoration-dotted text-violet-300" onclick="gap(this,true)">Aún es limitada la evidencia sobre cómo estudiantes de secundaria integran estas herramientas en procesos de argumentación durante las clases de Tecnología.</button>
+          Por ello, resulta pertinente examinar este fenómeno en contextos escolares.
+        </p>
+        <div id="gapFeedback" class="feedback"></div>
+      </div>
+
+      <div class="grid md:grid-cols-3 gap-3 mt-4">
+        <div class="card"><b class="text-cyan-300">M1 · Territorio</b><p class="mini mt-2">Qué se sabe y por qué importa el tema.</p></div>
+        <div class="card"><b class="text-orange-300">M2 · Nicho</b><p class="mini mt-2">Qué falta, qué contradicción existe o qué contexto está poco estudiado.</p></div>
+        <div class="card"><b class="text-violet-300">M3 · Ocupar el nicho</b><p class="mini mt-2">Cómo se ubica el nuevo estudio frente al vacío.</p></div>
+      </div>
+
+      <div class="card mt-5"><textarea id="resp6" placeholder="Describe un posible GAP relacionado con tu tema y explica por qué merece investigarse."></textarea></div>
+
+      <div class="flex justify-between mt-5"><button class="btn btn-dark" onclick="go(4)">← Atrás</button><button class="btn btn-primary" onclick="go(6)">Siguiente →</button></div>
+    </section>
+
+    <!-- 7 -->
+    <section class="page glass rounded-3xl p-5 md:p-7">
+      <span class="tag">Actividad 7</span>
+      <h2 class="text-3xl font-black mt-3">Pon a prueba tu pregunta</h2>
+
+      <div class="card mt-5">
+        <textarea id="valQuestion" placeholder="Escribe aquí tu pregunta de investigación."></textarea>
+      </div>
+
+      <div id="criteria" class="grid sm:grid-cols-2 xl:grid-cols-4 gap-3 mt-4"></div>
+      <button class="btn btn-primary mt-4" onclick="validate()">Calcular revisión</button>
+      <div id="validationOut" class="feedback"></div>
+
+      <div class="card mt-5">
+        <textarea id="resp7" placeholder="¿Qué criterio necesita más ajuste y qué cambio harías en tu pregunta?"></textarea>
+      </div>
+
+      <div class="flex justify-between mt-5"><button class="btn btn-dark" onclick="go(5)">← Atrás</button><button class="btn btn-primary" onclick="go(7)">Siguiente →</button></div>
+    </section>
+
+    <!-- 8 -->
+    <section class="page glass rounded-3xl p-5 md:p-7">
+      <span class="tag">Actividad 8</span>
+      <h2 class="text-3xl font-black mt-3">Reporte de entrenamiento</h2>
+
+      <div class="grid md:grid-cols-2 gap-4 mt-6">
+        <div class="card"><label class="font-bold">Nombre completo</label><input id="studentName"></div>
+        <div class="card"><label class="font-bold">Grupo</label><input id="studentGroup"></div>
+      </div>
+
+      <div class="card mt-4">
+        <label class="font-black text-cyan-300">Centro de práctica: currículo vs. realidad</label>
+        <div class="grid md:grid-cols-2 gap-3 mt-3">
+          <textarea id="curriculum" placeholder="¿Qué plantean PEI, plan de área, malla o proyectos sobre Tecnología?"></textarea>
+          <textarea id="reality" placeholder="¿Qué se observa realmente en recursos, uso pedagógico, acceso y prácticas?"></textarea>
+        </div>
+      </div>
+
+      <div class="card mt-4">
+        <label class="font-black text-cyan-300">Síntesis personal</label>
+        <textarea id="finalReflection" placeholder="En 5 a 8 líneas explica qué comprendiste sobre el paso de una situación educativa a una pregunta investigable."></textarea>
+      </div>
+
+      <div class="card mt-5 border-lime-700">
+        <div class="font-black text-lime-300 text-lg">Generar informe</div>
+        <p class="mini mt-2">El archivo reunirá tus respuestas y dejará al final el ejercicio integrador para completarlo en Word.</p>
+        <button class="btn btn-primary mt-3" onclick="downloadWord()">Descargar Word</button>
+      </div>
+
+      <div class="flex justify-start mt-5"><button class="btn btn-dark" onclick="go(6)">← Atrás</button></div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+let current=0;
+const pages=[...document.querySelectorAll('.page')];
+const nav=[...document.querySelectorAll('.navbtn')];
+
+nav.forEach((b,i)=>b.addEventListener('click',()=>go(i)));
+
+function go(i){
+  current=i;
+  pages.forEach((p,j)=>p.classList.toggle('active',j===i));
+  nav.forEach((b,j)=>b.classList.toggle('active',j===i));
+  const pct=Math.round(((i+1)/pages.length)*100);
+  document.getElementById('pageLabel').textContent='Actividad '+(i+1)+' de '+pages.length;
+  document.getElementById('pct').textContent=pct+'%';
+  document.getElementById('bar').style.width=pct+'%';
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function classify(btn,choice,correct){
+  const card=btn.closest('.card');
+  card.querySelectorAll('.option').forEach(x=>x.classList.remove('good','bad'));
+  btn.classList.add(choice===correct?'good':'bad');
+}
+
+function buildQuestion(){
+  const ctx=document.getElementById('ctx').value.trim();
+  const pop=document.getElementById('pop').value.trim();
+  const v1=document.getElementById('var1').value.trim();
+  const v2=document.getElementById('var2').value.trim();
+  const verb=document.getElementById('verb').value;
+  let q='Completa los campos.';
+  if(v1||v2||pop||ctx){
+    q='¿'+verb.charAt(0).toUpperCase()+verb.slice(1)+' '+(v1||'el fenómeno');
+    if(v2) q+=' con '+v2;
+    if(pop) q+=' en '+pop;
+    if(ctx) q+=' dentro de '+ctx;
+    q+='?';
+  }
+  document.getElementById('question').textContent=q;
+}
+
+function route(type){
+  const out=document.getElementById('routeResult');out.classList.add('show');
+  if(type==='cuanti'){
+    out.innerHTML='<b class="text-cyan-300">Ruta posible:</b> enfoque cuantitativo; diseño descriptivo o experimental según la pregunta; instrumento estructurado como cuestionario o escala Likert.';
+  }else{
+    out.innerHTML='<b class="text-violet-300">Ruta posible:</b> enfoque cualitativo; etnografía o investigación-acción según el propósito; entrevistas, observación y diario de campo como instrumentos posibles.';
+  }
+}
+
+function makeQuery(){
+  const a=document.getElementById('b1').value.trim();
+  const b=document.getElementById('b2').value.trim();
+  const c=document.getElementById('b3').value.trim();
+  const o1=document.getElementById('op1').value;
+  const o2=document.getElementById('op2').value;
+  document.getElementById('queryOut').textContent=`("${a}") ${o1} ("${b}") ${o2} ("${c}")`;
+}
+
+const sq=[
+  ['S · Survey','Explora título, resumen, palabras clave, estructura y conclusiones.'],
+  ['Q · Question','Formula preguntas antes de leer: qué estudian, con quién, cómo y para qué.'],
+  ['R · Read','Lee buscando respuestas, método, resultados, conceptos y limitaciones.'],
+  ['R · Recall','Explica con tus palabras lo comprendido sin copiar.'],
+  ['R · Review','Revisa, contrasta y decide qué información conservar.']
+];
+const sqw=document.getElementById('sq3r');
+sq.forEach(x=>{
+  const btn=document.createElement('button');btn.className='sq-btn';btn.textContent=x[0];
+  const div=document.createElement('div');div.className='sq-content';div.textContent=x[1];
+  btn.onclick=()=>div.classList.toggle('show');
+  sqw.appendChild(btn);sqw.appendChild(div);
+});
+
+function gap(btn,ok){
+  const out=document.getElementById('gapFeedback');out.classList.add('show');
+  out.textContent=ok?'Correcto: esa oración expresa de manera directa qué conocimiento aún es limitado.':'Esa frase contextualiza el límite, pero el vacío más explícito está en la evidencia todavía limitada sobre secundaria.';
+}
+
+const crit=[
+  ['F','Factible'],['A','Actual'],['A','Aporte'],['V','Viable'],
+  ['E','Ético'],['P','Pertinente'],['P','Preciso'],['I','Interesante']
+];
+const cw=document.getElementById('criteria');
+crit.forEach(c=>{
+  const b=document.createElement('button');b.className='card criterion text-left';
+  b.innerHTML=`<div class="text-2xl font-black text-cyan-300">${c[0]}</div><div class="font-black">${c[1]}</div>`;
+  b.onclick=()=>b.classList.toggle('checked');cw.appendChild(b);
+});
+function validate(){
+  const n=document.querySelectorAll('.criterion.checked').length;
+  const out=document.getElementById('validationOut');out.classList.add('show');
+  out.textContent=n>=7?`${n}/8 criterios. La pregunta está bastante consolidada.`:n>=5?`${n}/8 criterios. Va bien, pero todavía requiere ajustes.`:`${n}/8 criterios. Conviene volver a delimitar y revisar antecedentes.`;
+}
+
+function esc(t){return String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function val(id){return document.getElementById(id).value.trim()}
+function safe(t){return (t||'estudiante').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'_').replace(/^_|_$/g,'').toLowerCase()}
+
+function downloadWord(){
+  const name=val('studentName');
+  if(!name){alert('Escribe tu nombre antes de descargar.');return}
+
+  const finalTask=`
+  <h2>Actividad integradora para completar en Word</h2>
+  <p><strong>Redacta un texto argumentativo de 300 a 400 palabras.</strong></p>
+  <p>Parte de una situación educativa real o posible relacionada con Tecnología y construye un análisis en el que:</p>
+  <ol>
+    <li>diferencies el problema práctico del problema de conocimiento;</li>
+    <li>delimites una posible pregunta de investigación;</li>
+    <li>justifiques un enfoque, método e instrumento;</li>
+    <li>propongas una ecuación de búsqueda con AND, OR y/o NOT;</li>
+    <li>expliques qué literatura revisarías para identificar un posible GAP;</li>
+    <li>valores la pregunta con F A² V E P² I;</li>
+    <li>indiques qué información del centro de práctica necesitarías contrastar antes de consolidar la investigación.</li>
+  </ol>
+  <p><strong>Análisis integrador:</strong></p>
+  <p>________________________________________________________________________________</p>
+  <p>________________________________________________________________________________</p>
+  <p>________________________________________________________________________________</p>
+  <p>________________________________________________________________________________</p>
+  <p>________________________________________________________________________________</p>
+  `;
+
+  const doc=`<!DOCTYPE html><html><head><meta charset="utf-8">
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;color:#1f2937;line-height:1.5}
+    h1{color:#1d4ed8}h2{color:#0f4c81;margin-top:24px}
+    table{width:100%;border-collapse:collapse;margin:12px 0}
+    th,td{border:1px solid #cbd5e1;padding:8px;vertical-align:top}
+    th{background:#dbeafe;text-align:left}.box{background:#f8fafc;padding:12px;border:1px solid #e2e8f0}
+  </style></head><body>
+    <h1>Reporte de Entrenamiento Investigativo</h1>
+    <div class="box"><b>Nombre:</b> ${esc(name)}<br><b>Grupo:</b> ${esc(val('studentGroup'))}<br><b>Fecha:</b> ${new Date().toLocaleDateString('es-CO')}</div>
+    <h2>1. Problema práctico y problema de conocimiento</h2><p>${esc(val('resp1')).replace(/\n/g,'<br>')}</p>
+    <h2>2. Pregunta delimitada</h2><p>${esc(val('resp2')).replace(/\n/g,'<br>')}</p>
+    <h2>3. Decisión metodológica</h2><p>${esc(val('resp3')).replace(/\n/g,'<br>')}</p>
+    <h2>4. Estrategia de búsqueda</h2><p>${esc(val('resp4')).replace(/\n/g,'<br>')}</p>
+    <h2>5. Lectura crítica</h2><p>${esc(val('resp5')).replace(/\n/g,'<br>')}</p>
+    <h2>6. GAP</h2><p>${esc(val('resp6')).replace(/\n/g,'<br>')}</p>
+    <h2>7. Validación</h2><p><b>Pregunta:</b> ${esc(val('valQuestion'))}</p><p>${esc(val('resp7')).replace(/\n/g,'<br>')}</p>
+    <h2>8. Centro de práctica</h2>
+    <table><tr><th>Currículo / documentos</th><th>Realidad observada</th></tr><tr><td>${esc(val('curriculum')).replace(/\n/g,'<br>')}</td><td>${esc(val('reality')).replace(/\n/g,'<br>')}</td></tr></table>
+    <h2>9. Síntesis personal</h2><p>${esc(val('finalReflection')).replace(/\n/g,'<br>')}</p>
+    ${finalTask}
+  </body></html>`;
+
+  const blob=new Blob(['\ufeff'+doc],{type:'application/msword'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='reporte_entrenamiento_'+safe(name)+'.doc';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1200);
+}
+
+// Guardado automático local
+const SAVE_PREFIX='ppi2_entrenamiento_';
+let saveTimer=null;
+
+function markSaving(){
+  const s=document.getElementById('saveStatus');
+  if(!s) return;
+  s.classList.add('saving');
+  s.innerHTML='<span class="save-dot"></span>Guardando...';
+}
+function markSaved(){
+  const s=document.getElementById('saveStatus');
+  if(!s) return;
+  s.classList.remove('saving');
+  s.innerHTML='<span class="save-dot"></span>Progreso guardado';
+}
+function saveField(el){
+  markSaving();
+  localStorage.setItem(SAVE_PREFIX+el.id, el.value);
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(markSaved,350);
+}
+function restoreFields(){
+  document.querySelectorAll('input[id], textarea[id], select[id]').forEach(el=>{
+    const saved=localStorage.getItem(SAVE_PREFIX+el.id);
+    if(saved!==null){
+      el.value=saved;
+      if(['idea','ctx','pop','var1','var2','verb'].includes(el.id)) buildQuestion();
+    }
+    el.addEventListener('input',()=>saveField(el));
+    el.addEventListener('change',()=>saveField(el));
+  });
+}
+function saveInteractiveState(key,value){
+  markSaving();
+  localStorage.setItem(SAVE_PREFIX+key,JSON.stringify(value));
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(markSaved,350);
+}
+function loadInteractiveState(){
+  const selectedCriteria=JSON.parse(localStorage.getItem(SAVE_PREFIX+'criteria')||'[]');
+  document.querySelectorAll('.criterion').forEach((el,i)=>{
+    el.classList.toggle('checked',selectedCriteria.includes(i));
+  });
+  const currentSaved=parseInt(localStorage.getItem(SAVE_PREFIX+'currentPage')||'0',10);
+  if(Number.isFinite(currentSaved) && currentSaved>=0 && currentSaved<pages.length){
+    go(currentSaved,false);
+  }
+}
+const originalGo=go;
+go=function(i,save=true){
+  originalGo(i);
+  if(save) localStorage.setItem(SAVE_PREFIX+'currentPage',String(i));
+};
+
+// Persist classification choices
+const originalClassify=classify;
+classify=function(btn,choice,correct){
+  originalClassify(btn,choice,correct);
+  const card=[...document.querySelectorAll('.page:nth-of-type(1) .card')].indexOf(btn.closest('.card'));
+  if(card>=0) saveInteractiveState('classification_'+card,{choice,correct});
+};
+
+// Persist criteria checklist
+document.querySelectorAll('.criterion').forEach((el,i)=>{
+  const old=el.onclick;
+  el.onclick=()=>{
+    el.classList.toggle('checked');
+    const selected=[...document.querySelectorAll('.criterion')].map((x,idx)=>x.classList.contains('checked')?idx:null).filter(x=>x!==null);
+    saveInteractiveState('criteria',selected);
+  };
+});
+
+function restoreClassification(){
+  const cards=document.querySelectorAll('.page')[0].querySelectorAll('.card');
+  cards.forEach((card,i)=>{
+    const data=localStorage.getItem(SAVE_PREFIX+'classification_'+i);
+    if(!data) return;
+    try{
+      const obj=JSON.parse(data);
+      card.querySelectorAll('.option').forEach(btn=>{
+        const isPractical=btn.textContent.includes('práctico');
+        const choice=isPractical?'practico':'conocimiento';
+        if(choice===obj.choice){
+          btn.classList.add(obj.choice===obj.correct?'good':'bad');
+        }
+      });
+    }catch(e){}
+  });
+}
+
+restoreFields();
+restoreClassification();
+loadInteractiveState();
+markSaved();
+
+</script>
+</body>
+</html>
